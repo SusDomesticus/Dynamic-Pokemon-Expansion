@@ -161,15 +161,26 @@ IGNORED_OFFSETS = [0x3986C0, 0x3986EC, 0xDABDF0]
 def RealRepoint(rom: _io.BufferedReader, offsetTuples: [(int, int, str)]):
     pointerList = []
     pointerDict = {}
+    offsetList = []
     for tup in offsetTuples:  # Format is (Double Pointer, New Pointer, Symbol)
         offset = tup[0]
         rom.seek(offset)
         pointer = ExtractPointer(rom.read(4))
+
+        # Only scan the ROM for values that really are ROM pointers.
+        # In vanilla, the word at 0x1D8 (gSpeciesAbilities) is just the
+        # number 0xA8, not a pointer. Scanning for it would overwrite every
+        # other 0xA8 word in the ROM (trainer data, scripts, code...).
+        if not (0x08000000 <= pointer < 0x0A000000):
+            rom.seek(offset)
+            rom.write(bytes((tup[1] + 0x08000000).to_bytes(4, 'little')))
+            offsetList.append((offset, tup[2]))
+            continue
+
         pointerList.append(pointer)
         pointerDict[pointer] = (tup[1] + 0x08000000, tup[2])
 
     offset = 0
-    offsetList = []
 
     while offset < 0xFFFFFD:
         if offset in IGNORED_OFFSETS:
